@@ -44,6 +44,15 @@ small{color:var(--sub);font-size:.8rem}
 .react button.on{background:#ffeaf3;color:var(--like)}
 .comments{border-top:1px dashed var(--line);margin-top:8px;padding-top:4px;font-size:.9rem}
 .link{border:0;background:none;color:var(--sub);padding:2px 0;font-size:.82rem}
+.cm{border-bottom:1px solid #eef2fa;padding:8px 0}
+.cm .text{margin:0;font-size:1rem;color:var(--ink)}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:.72rem;color:#a0a8bd}
+button.pill,button.sub.pill{background:var(--main);border:0;color:#fff;border-radius:999px;padding:0 10px;font-size:.75rem}
+.head{cursor:grab;touch-action:none;user-select:none}
+.col.over{outline:3px dashed var(--main)}
+dialog{width:min(640px,94vw);border:0;border-radius:24px;padding:22px;color:var(--ink);box-shadow:0 12px 40px #33447755}
+dialog::backdrop{background:#2f3a5a66}
+dialog input,dialog textarea{margin:6px 0;font-size:1.15rem}
 #msg{color:var(--like);margin:0}
 </style>
 </head>
@@ -75,6 +84,12 @@ small{color:var(--sub);font-size:.8rem}
   <div id="classes"></div>
   <div id="students" class="box wide" hidden></div>
 </section>
+<dialog id="modal">
+  <h1 id="mTitle"></h1>
+  <input id="mName" maxlength="40" placeholder="그룹 제목">
+  <textarea id="mDesc" rows="7" maxlength="500" placeholder="그룹 설명"></textarea>
+  <div class="row tools"><button id="mNo" class="sub">취소</button><button id="mOk">저장</button></div>
+</dialog>
 <section id="wall" hidden>
   <header class="box row">
     <h1 id="title"></h1><small id="me"></small>
@@ -86,23 +101,15 @@ small{color:var(--sub);font-size:.8rem}
   <button id="more" class="sub">이전 글 더 보기</button>
 </section>
 </main>
+<script src="firebase-config.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassword as signUp,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,deleteField,getDocs,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// ▼ Firebase 콘솔의 웹 앱 설정값으로 바꾸세요
-const firebaseConfig = {
-  apiKey: "AIzaSyB-1vunfRKV_9BqkDMp7CulY3WRlGmGc2w",
-  authDomain: "class-board-5e4d3.firebaseapp.com",
-  projectId: "class-board-5e4d3",
-  storageBucket: "class-board-5e4d3.firebasestorage.app",
-  messagingSenderId: "830786614485",
-  appId: "1:830786614485:web:c94936977147837ba85e5c"
-};
-
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id), store=sessionStorage;
+if(firebaseConfig.apiKey==="여기에")$("msg").textContent="firebase-config.js에 Firebase 설정값을 넣어 주세요.";
 let user,isAdmin=false,room,stop=[],count=30,groups=[],recent=[],pins=[];
 const views=new Map(),cols=new Map();
 const EMOJI={heart:"❤️",like:"👍",laugh:"😂",wow:"😮",sad:"😢",clap:"👏"};
@@ -138,12 +145,27 @@ async function home(){
   const snap=await getDocs(collection(db,"classes"));
   $("classes").replaceChildren(...snap.docs.map(c=>{
     const row=el("div","","box wide row");
-    row.append(el("h2",c.data().name),el("small","코드 "+c.id),
-      btn("들어가기",()=>enter(c.id),""),btn("학생 관리",()=>students(c)),
+    row.append(el("h2",c.data().name),el("small","코드 "+codeOf(c)),
+      btn("들어가기",()=>enter(codeOf(c)),""),btn("코드 변경",()=>changeCode(c)),btn("학생 관리",()=>students(c)),
       btn("이름 변경",async()=>{const name=ask("새 수업 이름",c.data().name);if(name){await updateDoc(c.ref,{name});await home()}}),
-      btn("삭제",async()=>{if(confirm(c.data().name+" 수업을 삭제할까요?")){await deleteDoc(c.ref);await home()}}));
+      btn("삭제",async()=>{if(confirm(c.data().name+" 수업을 삭제할까요?")){const b=writeBatch(db);b.delete(c.ref);b.delete(doc(db,"codes",codeOf(c)));await b.commit();await home()}}));
     return row;
   }));
+}
+
+const codeOf=c=>c.data().code||c.id;
+const taken=async code=>(await getDoc(doc(db,"codes",code))).exists()||(await getDoc(doc(db,"classes",code))).exists();
+const bad=code=>code.length<6||code.includes("/");
+
+async function changeCode(c){
+  const old=codeOf(c),code=ask("새 수업 코드 (6자 이상)",old);
+  if(!code||code===old)return;
+  if(bad(code))return say("코드는 / 없이 6자 이상이어야 해요.");
+  if(code!==c.id&&await taken(code))return say("이미 쓰는 코드예요.");
+  const b=writeBatch(db);
+  b.update(c.ref,{code});b.set(doc(db,"codes",code),{cls:c.id});
+  if(old!==c.id)b.delete(doc(db,"codes",old));
+  await b.commit();await home();
 }
 
 async function students(c){
@@ -161,11 +183,13 @@ async function students(c){
 
 async function enter(code){
   if(!code||code.includes("/"))return home();
-  const c=await getDoc(doc(db,"classes",code));
-  if(!c.exists()){await home();return say("없는 수업 코드예요.")}
-  try{await setDoc(doc(db,"classes",code,"members",user.uid),{name:store.getItem("who")})}
+  const link=await getDoc(doc(db,"codes",code));
+  const id=link.exists()?link.data().cls:code;
+  const c=await getDoc(doc(db,"classes",id));
+  if(!c.exists()||codeOf(c)!==code){await home();return say("없는 수업 코드예요.")}
+  try{await setDoc(doc(db,"classes",id,"members",user.uid),{name:store.getItem("who"),code})}
   catch(e){await home();return say("이 수업에는 들어갈 수 없어요. 선생님께 문의해 주세요.")}
-  clear();room=code;count=30;store.setItem("code",code);
+  clear();room=id;count=30;store.setItem("code",code);
   $("title").textContent=c.data().name;$("me").textContent=store.getItem("who");
   $("addGroup").hidden=!isAdmin;$("change").textContent=isAdmin?"수업 목록":"수업 바꾸기";
   show("wall");
@@ -184,6 +208,37 @@ function posts(){
     recent=snap.docs;$("more").hidden=snap.size<count;render();
   },()=>say("글을 불러오지 못했어요."));
   stop.push(stopPosts);
+}
+
+function groupModal(title,name="",desc=""){
+  const m=$("modal");
+  $("mTitle").textContent=title;$("mName").value=name;$("mDesc").value=desc;
+  return new Promise(done=>{
+    m.returnValue="";
+    $("mOk").onclick=()=>{if($("mName").value.trim())m.close("ok")};
+    $("mNo").onclick=()=>m.close();
+    m.onclose=()=>done(m.returnValue==="ok"?{name:$("mName").value.trim(),desc:$("mDesc").value.trim()}:null);
+    m.showModal();
+  });
+}
+
+// 가로 위치로 놓을 자리를 찾으므로, 단 아래 빈 곳에 놓아도 이동함
+function drag(box,id,start){
+  const root=$("posts");let target;
+  const move=e=>{
+    const all=[...root.children];
+    target=all.find(c=>{const b=c.getBoundingClientRect();return e.clientX>=b.left&&e.clientX<=b.right});
+    all.forEach(c=>c.classList.toggle("over",c===target&&c!==box));
+    const edge=root.getBoundingClientRect();
+    if(e.clientX>edge.right-50)root.scrollLeft+=20;else if(e.clientX<edge.left+50)root.scrollLeft-=20;
+  };
+  const end=e=>{
+    removeEventListener("pointermove",move);removeEventListener("pointerup",end);removeEventListener("pointercancel",end);
+    box.classList.remove("drag");[...root.children].forEach(c=>c.classList.remove("over"));
+    if(e.type==="pointerup"&&target&&target!==box)run(()=>reorder(id,target.dataset.id))();
+  };
+  box.classList.add("drag");
+  addEventListener("pointermove",move);addEventListener("pointerup",end);addEventListener("pointercancel",end);
 }
 
 async function reorder(from,to){
@@ -211,20 +266,12 @@ function column(id){
   box.dataset.id=id;top.append(title);
   if(isAdmin&&id){
     const g=()=>groups.find(x=>x.id===id);
-    const grip=el("button","☰","sub grip");
-    grip.title="끌어서 그룹 이동";
-    grip.onpointerdown=e=>{grip.setPointerCapture(e.pointerId);box.classList.add("drag")};
-    grip.onpointercancel=()=>box.classList.remove("drag");
-    grip.onpointerup=e=>{
-      box.classList.remove("drag");
-      const to=document.elementFromPoint(e.clientX,e.clientY)?.closest(".col");
-      if(to)run(()=>reorder(id,to.dataset.id))();
-    };
-    top.prepend(grip);
+    top.prepend(el("span","☰"));
+    top.classList.add("head");
+    top.onpointerdown=e=>{if(!e.target.closest("button")&&e.button===0){e.preventDefault();drag(box,id,e)}};
     top.append(btn("수정",async()=>{
-      const name=ask("그룹 이름",g().name);if(!name)return;
-      const d=prompt("그룹 설명",g().desc||"");
-      await updateDoc(g().ref,d===null?{name}:{name,desc:d.trim()});
+      const v=await groupModal("그룹 수정",g().name,g().desc||"");
+      if(v)await updateDoc(g().ref,v);
     }),btn("삭제",async()=>{if(confirm("그룹을 삭제할까요? 글은 '그룹 없음'으로 옮겨져요."))await deleteDoc(g().ref)}));
   }
   box.append(top,desc,btn("+",()=>{form.hidden=false;text.focus()},"plus"),form,items);
@@ -268,9 +315,10 @@ function card(ref){
     panel.hidden=!panel.hidden;
     if(opened)return;opened=true;
     stop.push(onSnapshot(query(comments,orderBy("createdAt")),snap=>list.replaceChildren(...snap.docs.map(s=>{
-      const d=s.data(),row=el("div");
-      row.append(el("small",d.name+" "+when(d.createdAt)),el("div",d.text,"text"));
-      if(mine(d))row.append(btn("삭제",()=>deleteDoc(s.ref),"link"));
+      const d=s.data(),row=el("div","","cm"),meta=el("div","","meta");
+      meta.append(el("span",d.name+" · "+when(d.createdAt)));
+      if(mine(d))meta.append(btn("삭제",()=>deleteDoc(s.ref),"pill"));
+      row.append(el("div",d.text,"text"),meta);
       return row;
     }))));
   },"link"),panel);
@@ -298,7 +346,7 @@ function card(ref){
       move.value=groups.some(g=>g.id===d.group)?d.group:"";
       pin.textContent=d.pinned?"고정 해제":"📌 고정";
     }
-    if(mine(d)&&!tools.querySelector(".del"))tools.append(btn("삭제",()=>deleteDoc(ref),"sub del"));
+    if(mine(d)&&!tools.querySelector(".del"))tools.append(btn("삭제",()=>deleteDoc(ref),"pill del"));
   }};
 }
 
@@ -307,15 +355,16 @@ $("up").onclick=run(()=>login(true));
 $("go").onclick=run(()=>enter($("code2").value.trim()));
 $("make").onclick=run(async()=>{
   const code=$("newCode").value.trim(),name=$("newName").value.trim();
-  if(code.length<6||code.includes("/")||!name)return say("수업 이름과 6자 이상 코드를 입력해 주세요.");
-  if((await getDoc(doc(db,"classes",code))).exists())return say("이미 쓰는 코드예요.");
-  await setDoc(doc(db,"classes",code),{name});$("newCode").value=$("newName").value="";await home();
+  if(bad(code)||!name)return say("수업 이름과 6자 이상 코드를 입력해 주세요.");
+  if(await taken(code))return say("이미 쓰는 코드예요.");
+  const ref=doc(collection(db,"classes")),b=writeBatch(db);
+  b.set(ref,{name,code});b.set(doc(db,"codes",code),{cls:ref.id});
+  await b.commit();$("newCode").value=$("newName").value="";await home();
 });
 $("more").onclick=()=>{count+=30;posts()};
 $("addGroup").onclick=run(async()=>{
-  const name=ask("그룹 이름");if(!name)return;
-  const desc=ask("그룹 설명 (비워도 돼요)")||"";
-  await addDoc(collection(db,"classes",room,"groups"),{name,desc,order:Date.now()});
+  const v=await groupModal("새 그룹 만들기");
+  if(v)await addDoc(collection(db,"classes",room,"groups"),{...v,order:Date.now()});
 });
 $("change").onclick=run(home);
 document.querySelectorAll(".out").forEach(b=>b.onclick=run(()=>{clear();store.clear();return signOut(auth)}));
