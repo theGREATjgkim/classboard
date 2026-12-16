@@ -92,7 +92,14 @@ import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassw
 import {getFirestore,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,deleteField,getDocs,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ▼ Firebase 콘솔의 웹 앱 설정값으로 바꾸세요
-const firebaseConfig={apiKey:"여기에",authDomain:"여기에",projectId:"여기에",appId:"여기에"};
+const firebaseConfig = {
+  apiKey: "AIzaSyB-1vunfRKV_9BqkDMp7CulY3WRlGmGc2w",
+  authDomain: "class-board-5e4d3.firebaseapp.com",
+  projectId: "class-board-5e4d3",
+  storageBucket: "class-board-5e4d3.firebasestorage.app",
+  messagingSenderId: "830786614485",
+  appId: "1:830786614485:web:c94936977147837ba85e5c"
+};
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id), store=sessionStorage;
