@@ -118,7 +118,7 @@ header.box{background:#fff}
 .col .react button.on{background:var(--tone)}
 /* 게시글 글쓴이·작성일시 */
 .who .nm{font-size:.76rem}
-.who .dt{font-size:.66rem;margin-left:5px;opacity:.85}
+.who .dt{font-size:.58rem;margin-left:5px;opacity:.85}
 /* 수업 들어가기: 등록된 수업 우선 */
 #joined{flex-direction:column;align-items:stretch;gap:10px;margin:10px 0}
 #joined button{font-size:1.15rem;padding:12px}
@@ -127,6 +127,15 @@ header.box{background:#fff}
 #newClass .row{flex-wrap:nowrap;margin-top:4px}
 #newClass input{flex:1;min-width:0;padding:6px 10px}
 #newClass button{white-space:nowrap;padding:6px 10px}
+.meta .by .dt{font-size:.6rem;margin-left:5px}
+/* 수업 밖 화면(로그인·가입·수업 목록·수업 관리)은 파스텔 오렌지톤 */
+body:not(.onwall){background-color:#fff7f0;background-image:linear-gradient(#fbe3d0 1px,transparent 1px),linear-gradient(90deg,#fbe3d0 1px,transparent 1px)}
+#login,#lobby,#admin,#join{--tone:#ffe0c7;--pale:#fff0e4;--soft:#f7bd91;--line:#f7bd91;--deep:#9a4a12}
+#login,#lobby,#join,#admin .box{border-color:#b8673a}
+:is(#login,#lobby,#admin,#join) :is(h1,h2){color:#8a3f0e}
+:is(#login,#lobby,#admin,#join) button{background:#ffc299;border-color:#d4824d;color:#5a2a0a}
+:is(#login,#lobby,#admin,#join) button.sub{background:#fff;border-color:#efa977;color:#9a4a12}
+#login #up,#join #jNo{background:#ffe0c7;border-color:#d4824d}
 </style>
 </head>
 <body>
@@ -464,7 +473,7 @@ function card(ref){
     total=snap.docs.length;label();
     list.replaceChildren(...snap.docs.map(s=>{
       const d=s.data(),row=el("div","","cm"),meta=el("div","","meta");
-      meta.append(el("span",shown(d.name)+" · "+when(d.createdAt)));
+      const by=el("span","","by");by.append(el("span",shown(d.name)),el("span",when(d.createdAt),"dt"));meta.append(by);
       if(mine(d))meta.append(btn("삭제",()=>deleteDoc(s.ref),"pill"));
       row.append(el("div",d.text,"text"),meta);
       return row;
