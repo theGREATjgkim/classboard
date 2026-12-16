@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>클래스보드</title>
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Jua&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#2f3a5a;--sub:#66718f;--main:#6a63b8;--like:#b83268;--line:#d5e3f5}
 *{box-sizing:border-box}
@@ -68,6 +68,44 @@ input,textarea,select{font-size:16px} button{padding:6px 10px}
 .react{gap:0} .react button{padding:1px 3px}
 }
 #msg{color:var(--like);margin:0}
+/* 손글씨 노트 테마 */
+:root{--ink:#2d3350;--sub:#5b6178;--line:#c9d0e4}
+body{font:16px/1.65 "Noto Sans KR","Malgun Gothic",sans-serif;background:#fffdf6 linear-gradient(#e8edf5 1px,transparent 1px) 0 0/28px 28px fixed;
+background-image:linear-gradient(#e8edf5 1px,transparent 1px),linear-gradient(90deg,#e8edf5 1px,transparent 1px)}
+body::before{display:none}
+h1,h2{color:#333a56}
+.box,dialog{border:2px solid #333a56;border-radius:13px;box-shadow:4px 4px 0 #c9d3f0}
+header.box{box-shadow:4px 4px 0 #333a56}
+.box.pinned{border-color:#d99400;box-shadow:4px 4px 0 #ffe29a}
+input,textarea,select{border:2px solid var(--line)}
+.col{background:none;padding:2px 8px 2px 2px}
+.col.drag{opacity:.5}
+.tag{border:2px solid #333a56;border-radius:12px;padding:6px 10px;margin-bottom:10px;background:#d5f1e3}
+.col:nth-child(even) .tag{background:#ffeeb5}
+.tag .desc{margin:0;color:var(--ink);font-size:1rem}
+button.plus{background:#fff;color:#333a56;border:2px dashed #333a56}
+small{font-size:.85rem} .react button,.link{font-size:.95rem}
+@media(max-width:600px){body{font-size:14.5px}}
+/* 전체 화면 색 통일: 아래 네 값만 바꾸면 색이 바뀜 */
+:root{--tone:#d5f1e3;--pale:#f3fcf7;--accent:#ffeeb5;--deep:#1f6f5c;--soft:#a9dcc4;--main:var(--deep);--line:var(--soft);--like:#b23b2e}
+.box,dialog{box-shadow:4px 4px 0 var(--soft)}
+header.box,.narrow,#admin>.box:first-child,dialog{background:var(--pale)}
+header.box{box-shadow:4px 4px 0 #333a56;background:var(--tone)}
+h1{color:var(--deep)}
+input[type=checkbox]{accent-color:var(--deep)}
+button{background:var(--deep);border-color:var(--deep);color:#fff}
+button.sub,.sub.del{background:#fff;border-color:var(--soft);color:var(--deep)}
+#up,#join #jNo{background:var(--tone);border:2px solid var(--deep);color:var(--deep)}
+#up{font-size:1rem;padding:8px}
+button.plus{background:#fff;color:var(--deep);border:2px dashed var(--deep)}
+.react button{background:none;border:0;color:var(--sub)}
+.react button.on{background:var(--tone);color:var(--deep)}
+button.link{background:none;border:0;color:var(--sub)}
+button.pill,button.sub.pill{background:var(--deep);border:0;color:#fff}
+/* 노랑: 눈에 띄어야 하는 곳 */
+#up,#addGroup{background:var(--accent);border:2px solid var(--deep);color:var(--deep)}
+.react button.on{background:var(--accent)}
+.col.over{outline-color:var(--deep)}
 </style>
 </head>
 <body>
@@ -78,6 +116,7 @@ input,textarea,select{font-size:16px} button{padding:6px 10px}
   <input id="sid" placeholder="학번">
   <input id="name" placeholder="이름">
   <input id="pw" type="password" placeholder="비밀번호 (6자 이상)">
+  <label style="display:flex;gap:6px;align-items:center"><input id="keep" type="checkbox" style="width:auto">로그인 유지 (내 기기에서만)</label>
   <button id="in">로그인</button>
   <button id="up" class="sub">처음이에요 (가입하기)</button>
 </section>
@@ -101,7 +140,7 @@ input,textarea,select{font-size:16px} button{padding:6px 10px}
 <dialog id="join">
   <h1>가입하기</h1>
   <input id="jCode" placeholder="수업 코드 (선생님께 받은 코드)">
-  <input id="jSid" placeholder="학번">
+  <input id="jSid" placeholder="학번 (숫자 4자리)" inputmode="numeric" maxlength="4" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
   <input id="jName" placeholder="이름">
   <input id="jPw" type="password" placeholder="비밀번호 (6자 이상)">
   <input id="jPw2" type="password" placeholder="비밀번호 다시 입력">
@@ -128,15 +167,28 @@ input,textarea,select{font-size:16px} button{padding:6px 10px}
 <script src="firebase-config.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassword as signUp,onAuthStateChanged,signOut,deleteUser,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassword as signUp,onAuthStateChanged,signOut,deleteUser,setPersistence,browserSessionPersistence,browserLocalPersistence} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,deleteField,arrayUnion,getDocs,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
-const $=id=>document.getElementById(id), store=sessionStorage;
+const $=id=>document.getElementById(id), store={
+  getItem:k=>sessionStorage.getItem("cb_"+k)??localStorage.getItem("cb_"+k),
+  setItem(k,v){sessionStorage.setItem("cb_"+k,v);if(localStorage.getItem("cb_keep"))localStorage.setItem("cb_"+k,v)},
+  removeItem(k){sessionStorage.removeItem("cb_"+k);localStorage.removeItem("cb_"+k)},
+  // 같은 주소의 다른 앱 저장값은 건드리지 않음
+  clear(){["who","code","keep"].forEach(k=>this.removeItem(k))}
+};
+async function persist(){
+  const keep=$("keep").checked;
+  store.clear();if(keep)localStorage.setItem("cb_keep","1");
+  await setPersistence(auth,keep?browserLocalPersistence:browserSessionPersistence);
+}
 if(firebaseConfig.apiKey==="여기에")$("msg").textContent="firebase-config.js에 Firebase 설정값을 넣어 주세요.";
 let user,isAdmin=false,room,stop=[],count=30,groups=[],recent=[],pins=[];
 const views=new Map(),cols=new Map();
-const EMOJI={heart:"❤️",like:"👍",laugh:"😂",wow:"😮",sad:"😢",clap:"👏"};
+const EMOJI={heart:"❤️",like:"👍",clap:"👏"};
+// 한 사람이 여러 공감을 고를 수 있음 (예전에 저장된 한 개짜리 값도 읽음)
+const picked=(d,uid)=>[].concat(d.reactions?.[uid]||[]);
 
 const show=id=>{["login","lobby","admin","wall"].forEach(s=>$(s).hidden=s!==id);document.body.classList.toggle("onwall",id==="wall")};
 const say=t=>$("msg").textContent=t||"";
@@ -158,8 +210,7 @@ async function login(){
   const sid=$("sid").value.trim(),name=$("name").value.replace(/\s/g,""),pw=$("pw").value;
   if(!sid||!name||pw.length<6)return say("학번, 이름, 6자 이상 비밀번호를 입력해 주세요.");
   const email=await emailOf(sid,name);
-  store.setItem("who",sid+" "+name);store.removeItem("code");
-  await setPersistence(auth,browserSessionPersistence);
+  await persist();store.setItem("who",sid+" "+name);
   try{await signIn(auth,email,pw)}
   catch(e){say(e.code==="auth/too-many-requests"?"요청이 많아요. 잠시 후 다시 해 주세요.":"학번, 이름, 비밀번호를 확인해 주세요.")}
 }
@@ -174,10 +225,11 @@ async function join(){
   const tell=t=>$("jMsg").textContent=t;
   const code=$("jCode").value.trim(),sid=$("jSid").value.trim(),name=$("jName").value.replace(/\s/g,""),pw=$("jPw").value;
   if(!code||!sid||!name)return tell("수업 코드, 학번, 이름을 모두 입력해 주세요.");
+  if(!/^\d{4}$/.test(sid))return tell("학번은 숫자 4자리로 입력해 주세요.");
   if(pw.length<6||pw!==$("jPw2").value)return tell("비밀번호는 6자 이상, 두 칸이 같아야 해요.");
   tell("확인 중이에요…");signing=true;$("jOk").disabled=true;
   try{
-    await setPersistence(auth,browserSessionPersistence);
+    await persist();
     const {user:made}=await signUp(auth,await emailOf(sid,name),pw);
     let ok=false;
     try{ok=!!await find(code)}finally{if(!ok)await deleteUser(made)}
@@ -230,7 +282,11 @@ async function students(c){
   const snap=await getDocs(collection(c.ref,"members"));
   const rows=snap.docs.filter(m=>m.id!==user.uid).sort((a,b)=>a.data().name.localeCompare(b.data().name)).map(m=>{
     const {name,blocked}=m.data(),row=el("div","","row");
-    row.append(el("h2",name+(blocked?" (내보냄)":"")),btn(blocked?"다시 허용":"내보내기",async()=>{
+    row.append(el("h2",name+(blocked?" (내보냄)":"")),btn("비번 초기화",()=>{
+      navigator.clipboard?.writeText(m.id).catch(()=>{});
+      window.open("https://console.firebase.google.com/project/"+firebaseConfig.projectId+"/authentication/users","_blank","noopener");
+      alert(name+" 학생의 UID: "+m.id+"\n\n1. 열린 화면의 검색창에 UID를 붙여넣기\n2. 오른쪽 ⋮ 메뉴에서 '계정 삭제'\n3. 학생이 같은 학번·이름으로 다시 가입");
+    }),btn(blocked?"다시 허용":"내보내기",async()=>{
       await updateDoc(m.ref,{blocked:!blocked});await students(c);
     }));
     return row;
@@ -332,7 +388,8 @@ function column(id){
       if(v)await updateDoc(g().ref,v);
     }),btn("삭제",async()=>{if(confirm("그룹을 삭제할까요? 글은 '그룹 없음'으로 옮겨져요."))await deleteDoc(g().ref)}));
   }
-  box.append(top,desc,btn("+",()=>{form.hidden=false;text.focus()},"plus"),form,items);
+  const tag=el("div","","tag");tag.append(top,desc);
+  box.append(tag,btn("+",()=>{form.hidden=false;text.focus()},"plus"),form,items);
   cols.set(id,c={box,title,desc,items});
   return c;
 }
@@ -371,7 +428,7 @@ function card(ref){
   panel.append(list,input);
   const toggle=btn("",()=>{panel.hidden=!panel.hidden;label()},"link");
   const label=()=>{
-    toggle.textContent=panel.hidden?"💬 댓글":"💬 댓글 닫기";
+    toggle.textContent=panel.hidden?"💬 댓글":"💬 댓글 접기";
     if(total)toggle.append(el("span",String(total),"badge"));
   };
   label();foot.append(toggle,panel);
@@ -386,7 +443,11 @@ function card(ref){
     }));
   }));
   const reacts=Object.entries(EMOJI).map(([key,icon])=>{
-    const b=btn(icon,()=>updateDoc(ref,{["reactions."+user.uid]:data.reactions?.[user.uid]===key?deleteField():key}),"");
+    const b=btn(icon,()=>{
+      const mineList=picked(data,user.uid);
+      const next=mineList.includes(key)?mineList.filter(x=>x!==key):[...mineList,key];
+      return updateDoc(ref,{["reactions."+user.uid]:next.length?next:deleteField()});
+    },"");
     bar.append(b);return [key,icon,b];
   });
   if(isAdmin){
@@ -399,10 +460,10 @@ function card(ref){
   return {box,update(d){
     data=d;who.textContent=(d.pinned?"📌 ":"")+d.name+" "+when(d.createdAt);body.textContent=d.text;
     box.classList.toggle("pinned",!!d.pinned);
-    const values=Object.values(d.reactions||{});
+    const values=Object.values(d.reactions||{}).flat();
     reacts.forEach(([key,icon,b])=>{
       const n=values.filter(x=>x===key).length;
-      b.textContent=n?icon+n:icon;b.classList.toggle("on",d.reactions?.[user.uid]===key);
+      b.textContent=n?icon+n:icon;b.classList.toggle("on",picked(d,user.uid).includes(key));
     });
     if(move){
       move.replaceChildren(...[["","그룹 없음"],...groups.map(g=>[g.id,g.name])].map(([v,t])=>{const o=el("option",t);o.value=v;return o}));
@@ -414,6 +475,9 @@ function card(ref){
 }
 
 $("in").onclick=run(login);
+[["login","in"],["join","jOk"],["lobby","go"]].forEach(([area,button])=>$(area).onkeydown=e=>{
+  if(e.key==="Enter"&&!e.isComposing&&e.target.tagName==="INPUT"){e.preventDefault();$(button).click()}
+});
 $("up").onclick=()=>{$("join").querySelectorAll("input").forEach(i=>i.value="");$("jMsg").textContent="";$("join").showModal()};
 $("jNo").onclick=()=>$("join").close();
 $("jOk").onclick=run(join);
@@ -437,6 +501,7 @@ document.querySelectorAll(".out").forEach(b=>b.onclick=run(()=>{clear();store.cl
 async function start(u){
   user=u;$("pw").value="";
   if(!u){clear();return show("login")}
+  if(!store.getItem("who"))return signOut(auth);
   try{
     isAdmin=(await getDoc(doc(db,"admins",u.uid))).exists();
     await enter(store.getItem("code"));
