@@ -53,6 +53,20 @@ button.pill,button.sub.pill{background:var(--main);border:0;color:#fff;border-ra
 dialog{width:min(640px,94vw);border:0;border-radius:24px;padding:22px;color:var(--ink);box-shadow:0 12px 40px #33447755}
 dialog::backdrop{background:#2f3a5a66}
 dialog input,dialog textarea{margin:6px 0;font-size:1.15rem}
+.badge{display:inline-block;min-width:19px;margin-left:5px;border-radius:999px;background:#e5484d;color:#fff;font-weight:700;font-size:.75rem;text-align:center;padding:0 5px}
+body.onwall main{height:100vh;height:100dvh;display:flex;flex-direction:column}
+body.onwall #wall{flex:1;min-height:0;display:flex;flex-direction:column}
+body.onwall #posts{flex:1;min-height:0;padding:0 0 6px}
+body.onwall header{margin-bottom:8px;padding:8px 14px}
+.col{max-height:100%;overflow-y:auto}
+@media(max-width:600px){
+body{font-size:14px} main{padding:8px}
+.col{flex-basis:min(74vw,260px);padding:7px} #posts{gap:8px}
+.box{padding:10px;border-radius:14px} h1{font-size:1.35rem} h2{font-size:1.05rem}
+.body{font-size:1.02rem} .narrow{margin:12px auto}
+input,textarea,select{font-size:16px} button{padding:6px 10px}
+.react{gap:0} .react button{padding:1px 3px}
+}
 #msg{color:var(--like);margin:0}
 </style>
 </head>
@@ -61,7 +75,6 @@ dialog input,dialog textarea{margin:6px 0;font-size:1.15rem}
 <p id="msg" role="status"></p>
 <section id="login" class="box narrow">
   <h1>클래스보드</h1>
-  <input id="code" placeholder="수업 코드 (교사는 비워두기)">
   <input id="sid" placeholder="학번">
   <input id="name" placeholder="이름">
   <input id="pw" type="password" placeholder="비밀번호 (6자 이상)">
@@ -70,7 +83,8 @@ dialog input,dialog textarea{margin:6px 0;font-size:1.15rem}
 </section>
 <section id="lobby" class="box narrow" hidden>
   <h1>수업 들어가기</h1>
-  <input id="code2" placeholder="수업 코드">
+  <div id="joined" class="row"></div>
+  <input id="code2" placeholder="새 수업 코드 입력">
   <button id="go">들어가기</button>
   <button class="sub out">로그아웃</button>
 </section>
@@ -84,6 +98,16 @@ dialog input,dialog textarea{margin:6px 0;font-size:1.15rem}
   <div id="classes"></div>
   <div id="students" class="box wide" hidden></div>
 </section>
+<dialog id="join">
+  <h1>가입하기</h1>
+  <input id="jCode" placeholder="수업 코드 (선생님께 받은 코드)">
+  <input id="jSid" placeholder="학번">
+  <input id="jName" placeholder="이름">
+  <input id="jPw" type="password" placeholder="비밀번호 (6자 이상)">
+  <input id="jPw2" type="password" placeholder="비밀번호 다시 입력">
+  <p id="jMsg" role="status" style="color:var(--like);margin:4px 0"></p>
+  <div class="row tools"><button id="jNo" class="sub">취소</button><button id="jOk">가입</button></div>
+</dialog>
 <dialog id="modal">
   <h1 id="mTitle"></h1>
   <input id="mName" maxlength="40" placeholder="그룹 제목">
@@ -93,19 +117,19 @@ dialog input,dialog textarea{margin:6px 0;font-size:1.15rem}
 <section id="wall" hidden>
   <header class="box row">
     <h1 id="title"></h1><small id="me"></small>
+    <button id="more" class="sub">이전 글 더 보기</button>
     <button id="addGroup" class="sub">+ 그룹</button>
     <button class="sub" id="change"></button>
     <button class="sub out">로그아웃</button>
   </header>
   <div id="posts"></div>
-  <button id="more" class="sub">이전 글 더 보기</button>
 </section>
 </main>
 <script src="firebase-config.js"></script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassword as signUp,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,deleteField,getDocs,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassword as signUp,onAuthStateChanged,signOut,deleteUser,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,deleteField,arrayUnion,getDocs,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id), store=sessionStorage;
@@ -114,7 +138,7 @@ let user,isAdmin=false,room,stop=[],count=30,groups=[],recent=[],pins=[];
 const views=new Map(),cols=new Map();
 const EMOJI={heart:"❤️",like:"👍",laugh:"😂",wow:"😮",sad:"😢",clap:"👏"};
 
-const show=id=>["login","lobby","admin","wall"].forEach(s=>$(s).hidden=s!==id);
+const show=id=>{["login","lobby","admin","wall"].forEach(s=>$(s).hidden=s!==id);document.body.classList.toggle("onwall",id==="wall")};
 const say=t=>$("msg").textContent=t||"";
 const run=fn=>async()=>{say();try{await fn()}catch(e){console.error(e);say("처리하지 못했어요. 입력한 내용과 권한을 확인해 주세요.")}};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
@@ -125,22 +149,56 @@ const clear=()=>{stop.forEach(f=>f());stop=[];views.clear();cols.clear();groups=
 const place=(parent,nodes)=>{nodes.forEach((n,i)=>{if(parent.children[i]!==n)parent.insertBefore(n,parent.children[i]||null)});while(parent.children.length>nodes.length)parent.lastChild.remove()};
 const ask=(label,value="")=>prompt(label,value)?.trim();
 
-async function login(make){
+let signing=false;
+async function emailOf(sid,name){
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(sid+"|"+name));
+  return [...new Uint8Array(hash)].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join("")+"@wall.example.com";
+}
+async function login(){
   const sid=$("sid").value.trim(),name=$("name").value.replace(/\s/g,""),pw=$("pw").value;
   if(!sid||!name||pw.length<6)return say("학번, 이름, 6자 이상 비밀번호를 입력해 주세요.");
-  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(sid+"|"+name));
-  const email=[...new Uint8Array(hash)].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join("")+"@wall.example.com";
-  store.setItem("who",sid+" "+name);store.setItem("code",$("code").value.trim());
+  const email=await emailOf(sid,name);
+  store.setItem("who",sid+" "+name);store.removeItem("code");
   await setPersistence(auth,browserSessionPersistence);
-  try{await (make?signUp:signIn)(auth,email,pw)}
-  catch(e){say(e.code==="auth/email-already-in-use"?"이미 가입했어요. 로그인을 눌러 주세요."
-    :e.code==="auth/too-many-requests"?"요청이 많아요. 잠시 후 다시 해 주세요."
-    :make?"가입하지 못했어요. 잠시 후 다시 해 주세요.":"학번, 이름, 비밀번호를 확인해 주세요.")}
+  try{await signIn(auth,email,pw)}
+  catch(e){say(e.code==="auth/too-many-requests"?"요청이 많아요. 잠시 후 다시 해 주세요.":"학번, 이름, 비밀번호를 확인해 주세요.")}
+}
+async function find(code){
+  if(!code||code.includes("/"))return null;
+  const link=await getDoc(doc(db,"codes",code));
+  const c=await getDoc(doc(db,"classes",link.exists()?link.data().cls:code));
+  return c.exists()&&codeOf(c)===code?c:null;
+}
+// 계정을 만든 뒤 코드를 확인하고, 틀리면 계정을 바로 지움
+async function join(){
+  const tell=t=>$("jMsg").textContent=t;
+  const code=$("jCode").value.trim(),sid=$("jSid").value.trim(),name=$("jName").value.replace(/\s/g,""),pw=$("jPw").value;
+  if(!code||!sid||!name)return tell("수업 코드, 학번, 이름을 모두 입력해 주세요.");
+  if(pw.length<6||pw!==$("jPw2").value)return tell("비밀번호는 6자 이상, 두 칸이 같아야 해요.");
+  tell("확인 중이에요…");signing=true;$("jOk").disabled=true;
+  try{
+    await setPersistence(auth,browserSessionPersistence);
+    const {user:made}=await signUp(auth,await emailOf(sid,name),pw);
+    let ok=false;
+    try{ok=!!await find(code)}finally{if(!ok)await deleteUser(made)}
+    if(!ok)return tell("수업 코드가 맞지 않아요.");
+    store.setItem("who",sid+" "+name);store.setItem("code",code);
+    $("join").close();signing=false;await start(made);
+  }catch(e){
+    console.error(e);
+    tell(e.code==="auth/email-already-in-use"?"이미 가입했어요. 로그인해 주세요.":"가입하지 못했어요. 잠시 후 다시 해 주세요.");
+  }finally{signing=false;$("jOk").disabled=false}
 }
 
 async function home(){
   clear();store.removeItem("code");
-  if(!isAdmin)return show("lobby");
+  if(!isAdmin){
+    show("lobby");$("joined").replaceChildren();
+    const mineDoc=await getDoc(doc(db,"users",user.uid));
+    const found=await Promise.all((mineDoc.data?.()?.joined||[]).map(id=>getDoc(doc(db,"classes",id))));
+    $("joined").replaceChildren(...found.filter(c=>c.exists()).map(c=>btn(c.data().name,()=>enter(codeOf(c)),"")));
+    return;
+  }
   show("admin");$("students").hidden=true;
   const snap=await getDocs(collection(db,"classes"));
   $("classes").replaceChildren(...snap.docs.map(c=>{
@@ -183,12 +241,12 @@ async function students(c){
 
 async function enter(code){
   if(!code||code.includes("/"))return home();
-  const link=await getDoc(doc(db,"codes",code));
-  const id=link.exists()?link.data().cls:code;
-  const c=await getDoc(doc(db,"classes",id));
-  if(!c.exists()||codeOf(c)!==code){await home();return say("없는 수업 코드예요.")}
+  const c=await find(code);
+  if(!c){await home();return say("없는 수업 코드예요.")}
+  const id=c.id;
   try{await setDoc(doc(db,"classes",id,"members",user.uid),{name:store.getItem("who"),code})}
   catch(e){await home();return say("이 수업에는 들어갈 수 없어요. 선생님께 문의해 주세요.")}
+  try{await setDoc(doc(db,"users",user.uid),{joined:arrayUnion(id)},{merge:true})}catch(e){console.error(e)}
   clear();room=id;count=30;store.setItem("code",code);
   $("title").textContent=c.data().name;$("me").textContent=store.getItem("who");
   $("addGroup").hidden=!isAdmin;$("change").textContent=isAdmin?"수업 목록":"수업 바꾸기";
@@ -301,7 +359,7 @@ function render(){
 function card(ref){
   const box=el("article","","box"),who=el("small"),tools=el("div","","row tools"),body=el("div","","text body");
   const bar=el("div","","react"),foot=el("div","","comments"),panel=el("div"),list=el("div"),input=el("input");
-  let data,opened=false,move,pin;
+  let data,move,pin,total=0;
   input.placeholder="댓글 쓰고 Enter";input.maxLength=300;panel.hidden=true;
   const comments=collection(ref,"comments");
   input.onkeydown=e=>{
@@ -311,17 +369,22 @@ function card(ref){
     run(()=>addDoc(comments,{uid:user.uid,name:store.getItem("who"),text,createdAt:serverTimestamp()}))();
   };
   panel.append(list,input);
-  foot.append(btn("💬 댓글",()=>{
-    panel.hidden=!panel.hidden;
-    if(opened)return;opened=true;
-    stop.push(onSnapshot(query(comments,orderBy("createdAt")),snap=>list.replaceChildren(...snap.docs.map(s=>{
+  const toggle=btn("",()=>{panel.hidden=!panel.hidden;label()},"link");
+  const label=()=>{
+    toggle.textContent=panel.hidden?"💬 댓글":"💬 댓글 닫기";
+    if(total)toggle.append(el("span",String(total),"badge"));
+  };
+  label();foot.append(toggle,panel);
+  stop.push(onSnapshot(query(comments,orderBy("createdAt")),snap=>{
+    total=snap.docs.length;label();
+    list.replaceChildren(...snap.docs.map(s=>{
       const d=s.data(),row=el("div","","cm"),meta=el("div","","meta");
       meta.append(el("span",d.name+" · "+when(d.createdAt)));
       if(mine(d))meta.append(btn("삭제",()=>deleteDoc(s.ref),"pill"));
       row.append(el("div",d.text,"text"),meta);
       return row;
-    }))));
-  },"link"),panel);
+    }));
+  }));
   const reacts=Object.entries(EMOJI).map(([key,icon])=>{
     const b=btn(icon,()=>updateDoc(ref,{["reactions."+user.uid]:data.reactions?.[user.uid]===key?deleteField():key}),"");
     bar.append(b);return [key,icon,b];
@@ -350,8 +413,10 @@ function card(ref){
   }};
 }
 
-$("in").onclick=run(()=>login(false));
-$("up").onclick=run(()=>login(true));
+$("in").onclick=run(login);
+$("up").onclick=()=>{$("join").querySelectorAll("input").forEach(i=>i.value="");$("jMsg").textContent="";$("join").showModal()};
+$("jNo").onclick=()=>$("join").close();
+$("jOk").onclick=run(join);
 $("go").onclick=run(()=>enter($("code2").value.trim()));
 $("make").onclick=run(async()=>{
   const code=$("newCode").value.trim(),name=$("newName").value.trim();
@@ -369,14 +434,15 @@ $("addGroup").onclick=run(async()=>{
 $("change").onclick=run(home);
 document.querySelectorAll(".out").forEach(b=>b.onclick=run(()=>{clear();store.clear();return signOut(auth)}));
 
-onAuthStateChanged(auth,async u=>{
+async function start(u){
   user=u;$("pw").value="";
   if(!u){clear();return show("login")}
   try{
     isAdmin=(await getDoc(doc(db,"admins",u.uid))).exists();
     await enter(store.getItem("code"));
   }catch(e){console.error(e);show("lobby");say("연결에 문제가 있어요. 다시 시도해 주세요.")}
-});
+}
+onAuthStateChanged(auth,u=>{if(!signing)start(u)});
 </script>
 </body>
 </html>
