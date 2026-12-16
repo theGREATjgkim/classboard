@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>클래스보드</title>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#2f3a5a;--sub:#66718f;--main:#6a63b8;--like:#b83268;--line:#d5e3f5}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.6 "Gowun Dodum","Malgun Gothic",sans-serif;background:linear-gradient(#bfe0fb,#e3f2ff 60%,#f6fbff) fixed}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.8;
+background:radial-gradient(closest-side,#fff 60%,#fff0) 6% 12%/220px 90px,radial-gradient(closest-side,#fff 60%,#fff0) 13% 9%/150px 110px,
+radial-gradient(closest-side,#fff 60%,#fff0) 88% 24%/260px 100px,radial-gradient(closest-side,#fff 60%,#fff0) 82% 20%/160px 120px,
+radial-gradient(closest-side,#fff 50%,#fff0) 30% 82%/320px 120px,radial-gradient(closest-side,#fff 50%,#fff0) 75% 92%/380px 140px;background-repeat:no-repeat}
+main{padding:14px}
+[hidden]{display:none!important}
+h1,h2{font-family:"Jua",sans-serif;font-weight:400;color:#4b4a94;margin:0}
+h2{font-size:1.2rem;margin-right:auto}
+input,textarea,select,button{font:inherit;color:var(--ink);border-radius:12px;border:1px solid var(--line);padding:8px 12px;background:#fff}
+input,textarea{width:100%}
+button{background:var(--main);border-color:var(--main);color:#fff;cursor:pointer}
+button.sub{background:#fff;color:var(--sub);border-color:var(--line);padding:2px 9px;font-size:.85rem}
+.box{background:#fff;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 3px 12px #7aa6d826}
+.narrow{max-width:420px;margin:28px auto}
+.wide{max-width:720px;margin:0 auto 12px}
+.narrow>*{width:100%;margin:5px 0}
+.row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+header h1{margin-right:auto}
+#posts{display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding:12px 0}
+.col{flex:0 0 300px;background:#ffffff80;border-radius:20px;padding:10px}
+.col.drag{opacity:.5}
+.grip{cursor:grab;touch-action:none}
+.desc{margin:2px 0 8px;color:var(--sub);font-size:.9rem;white-space:pre-wrap}
+.plus{width:100%;font-size:1.3rem;padding:2px;margin-bottom:10px}
+.pinned{border:2px solid #f5c451}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.body{font-size:1.15rem;margin:10px 0 14px}
+small{color:var(--sub);font-size:.8rem}
+.tools{justify-content:flex-end}
+.tools select{font-size:.8rem;padding:1px 4px;max-width:100px}
+.react{display:flex;gap:2px}
+.react button{border:0;background:none;color:var(--sub);padding:1px 4px;font-size:.8rem;white-space:nowrap}
+.react button.on{background:#ffeaf3;color:var(--like)}
+.comments{border-top:1px dashed var(--line);margin-top:8px;padding-top:4px;font-size:.9rem}
+.link{border:0;background:none;color:var(--sub);padding:2px 0;font-size:.82rem}
+#msg{color:var(--like);margin:0}
+</style>
+</head>
+<body>
+<main>
+<p id="msg" role="status"></p>
+<section id="login" class="box narrow">
+  <h1>클래스보드</h1>
+  <input id="code" placeholder="수업 코드 (교사는 비워두기)">
+  <input id="sid" placeholder="학번">
+  <input id="name" placeholder="이름">
+  <input id="pw" type="password" placeholder="비밀번호 (6자 이상)">
+  <button id="in">로그인</button>
+  <button id="up" class="sub">처음이에요 (가입하기)</button>
+</section>
+<section id="lobby" class="box narrow" hidden>
+  <h1>수업 들어가기</h1>
+  <input id="code2" placeholder="수업 코드">
+  <button id="go">들어가기</button>
+  <button class="sub out">로그아웃</button>
+</section>
+<section id="admin" hidden>
+  <div class="box wide row"><h1 style="margin-right:auto">수업 관리</h1><button class="sub out">로그아웃</button></div>
+  <div class="box wide row">
+    <input id="newName" placeholder="새 수업 이름">
+    <input id="newCode" placeholder="새 수업 코드 (6자 이상)">
+    <button id="make">수업 만들기</button>
+  </div>
+  <div id="classes"></div>
+  <div id="students" class="box wide" hidden></div>
+</section>
+<section id="wall" hidden>
+  <header class="box row">
+    <h1 id="title"></h1><small id="me"></small>
+    <button id="addGroup" class="sub">+ 그룹</button>
+    <button class="sub" id="change"></button>
+    <button class="sub out">로그아웃</button>
+  </header>
+  <div id="posts"></div>
+  <button id="more" class="sub">이전 글 더 보기</button>
+</section>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword as signIn,createUserWithEmailAndPassword as signUp,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,collection,query,orderBy,limit,onSnapshot,serverTimestamp,deleteField,getDocs,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ▼ Firebase 콘솔의 웹 앱 설정값으로 바꾸세요
+const firebaseConfig={apiKey:"여기에",authDomain:"여기에",projectId:"여기에",appId:"여기에"};
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id), store=sessionStorage;
+let user,isAdmin=false,room,stop=[],count=30,groups=[],recent=[],pins=[];
+const views=new Map(),cols=new Map();
+const EMOJI={heart:"❤️",like:"👍",laugh:"😂",wow:"😮",sad:"😢",clap:"👏"};
+
+const show=id=>["login","lobby","admin","wall"].forEach(s=>$(s).hidden=s!==id);
+const say=t=>$("msg").textContent=t||"";
+const run=fn=>async()=>{say();try{await fn()}catch(e){console.error(e);say("처리하지 못했어요. 입력한 내용과 권한을 확인해 주세요.")}};
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const btn=(text,fn,cls="sub")=>{const b=el("button",text,cls);b.onclick=run(fn);return b};
+const when=t=>t?t.toDate().toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+const mine=d=>d.uid===user.uid||isAdmin;
+const clear=()=>{stop.forEach(f=>f());stop=[];views.clear();cols.clear();groups=[];recent=[];pins=[];$("posts").replaceChildren()};
+const place=(parent,nodes)=>{nodes.forEach((n,i)=>{if(parent.children[i]!==n)parent.insertBefore(n,parent.children[i]||null)});while(parent.children.length>nodes.length)parent.lastChild.remove()};
+const ask=(label,value="")=>prompt(label,value)?.trim();
+
+async function login(make){
+  const sid=$("sid").value.trim(),name=$("name").value.replace(/\s/g,""),pw=$("pw").value;
+  if(!sid||!name||pw.length<6)return say("학번, 이름, 6자 이상 비밀번호를 입력해 주세요.");
+  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(sid+"|"+name));
+  const email=[...new Uint8Array(hash)].slice(0,16).map(b=>b.toString(16).padStart(2,"0")).join("")+"@wall.example.com";
+  store.setItem("who",sid+" "+name);store.setItem("code",$("code").value.trim());
+  await setPersistence(auth,browserSessionPersistence);
+  try{await (make?signUp:signIn)(auth,email,pw)}
+  catch(e){say(e.code==="auth/email-already-in-use"?"이미 가입했어요. 로그인을 눌러 주세요."
+    :e.code==="auth/too-many-requests"?"요청이 많아요. 잠시 후 다시 해 주세요."
+    :make?"가입하지 못했어요. 잠시 후 다시 해 주세요.":"학번, 이름, 비밀번호를 확인해 주세요.")}
+}
+
+async function home(){
+  clear();store.removeItem("code");
+  if(!isAdmin)return show("lobby");
+  show("admin");$("students").hidden=true;
+  const snap=await getDocs(collection(db,"classes"));
+  $("classes").replaceChildren(...snap.docs.map(c=>{
+    const row=el("div","","box wide row");
+    row.append(el("h2",c.data().name),el("small","코드 "+c.id),
+      btn("들어가기",()=>enter(c.id),""),btn("학생 관리",()=>students(c)),
+      btn("이름 변경",async()=>{const name=ask("새 수업 이름",c.data().name);if(name){await updateDoc(c.ref,{name});await home()}}),
+      btn("삭제",async()=>{if(confirm(c.data().name+" 수업을 삭제할까요?")){await deleteDoc(c.ref);await home()}}));
+    return row;
+  }));
+}
+
+async function students(c){
+  const snap=await getDocs(collection(c.ref,"members"));
+  const rows=snap.docs.filter(m=>m.id!==user.uid).sort((a,b)=>a.data().name.localeCompare(b.data().name)).map(m=>{
+    const {name,blocked}=m.data(),row=el("div","","row");
+    row.append(el("h2",name+(blocked?" (내보냄)":"")),btn(blocked?"다시 허용":"내보내기",async()=>{
+      await updateDoc(m.ref,{blocked:!blocked});await students(c);
+    }));
+    return row;
+  });
+  $("students").hidden=false;
+  $("students").replaceChildren(el("h1",c.data().name+" 학생 "+rows.length+"명"),...rows);
+}
+
+async function enter(code){
+  if(!code||code.includes("/"))return home();
+  const c=await getDoc(doc(db,"classes",code));
+  if(!c.exists()){await home();return say("없는 수업 코드예요.")}
+  try{await setDoc(doc(db,"classes",code,"members",user.uid),{name:store.getItem("who")})}
+  catch(e){await home();return say("이 수업에는 들어갈 수 없어요. 선생님께 문의해 주세요.")}
+  clear();room=code;count=30;store.setItem("code",code);
+  $("title").textContent=c.data().name;$("me").textContent=store.getItem("who");
+  $("addGroup").hidden=!isAdmin;$("change").textContent=isAdmin?"수업 목록":"수업 바꾸기";
+  show("wall");
+  const fail=()=>say("불러오지 못했어요.");
+  stop.push(onSnapshot(query(collection(db,"classes",room,"groups"),orderBy("order")),snap=>{
+    groups=snap.docs.map(s=>({id:s.id,ref:s.ref,...s.data()}));render();
+  },fail));
+  stop.push(onSnapshot(query(collection(db,"classes",room,"posts"),where("pinned","==",true)),snap=>{pins=snap.docs;render()},fail));
+  posts();
+}
+
+let stopPosts;
+function posts(){
+  stopPosts?.();
+  stopPosts=onSnapshot(query(collection(db,"classes",room,"posts"),orderBy("createdAt","desc"),limit(count)),snap=>{
+    recent=snap.docs;$("more").hidden=snap.size<count;render();
+  },()=>say("글을 불러오지 못했어요."));
+  stop.push(stopPosts);
+}
+
+async function reorder(from,to){
+  const ids=groups.map(g=>g.id),a=ids.indexOf(from),b=ids.indexOf(to);
+  if(a<0||b<0||a===b)return;
+  ids.splice(b,0,...ids.splice(a,1));
+  const batch=writeBatch(db);
+  ids.forEach((id,i)=>batch.update(doc(db,"classes",room,"groups",id),{order:i}));
+  await batch.commit();
+}
+
+function column(id){
+  let c=cols.get(id);
+  if(c)return c;
+  const box=el("section","","col"),top=el("div","","row"),title=el("h2"),desc=el("p","","desc"),items=el("div");
+  const form=el("div","","box"),text=el("textarea");
+  text.rows=4;text.maxLength=1000;text.placeholder="내용을 써 주세요";form.hidden=true;
+  const actions=el("div","","row tools");
+  actions.append(btn("취소",()=>{form.hidden=true}),btn("게시",async()=>{
+    const value=text.value.trim();if(!value)return;
+    text.value="";form.hidden=true;
+    await addDoc(collection(db,"classes",room,"posts"),{uid:user.uid,name:store.getItem("who"),text:value,group:id,reactions:{},createdAt:serverTimestamp()});
+  },""));
+  form.append(text,actions);
+  box.dataset.id=id;top.append(title);
+  if(isAdmin&&id){
+    const g=()=>groups.find(x=>x.id===id);
+    const grip=el("button","☰","sub grip");
+    grip.title="끌어서 그룹 이동";
+    grip.onpointerdown=e=>{grip.setPointerCapture(e.pointerId);box.classList.add("drag")};
+    grip.onpointercancel=()=>box.classList.remove("drag");
+    grip.onpointerup=e=>{
+      box.classList.remove("drag");
+      const to=document.elementFromPoint(e.clientX,e.clientY)?.closest(".col");
+      if(to)run(()=>reorder(id,to.dataset.id))();
+    };
+    top.prepend(grip);
+    top.append(btn("수정",async()=>{
+      const name=ask("그룹 이름",g().name);if(!name)return;
+      const d=prompt("그룹 설명",g().desc||"");
+      await updateDoc(g().ref,d===null?{name}:{name,desc:d.trim()});
+    }),btn("삭제",async()=>{if(confirm("그룹을 삭제할까요? 글은 '그룹 없음'으로 옮겨져요."))await deleteDoc(g().ref)}));
+  }
+  box.append(top,desc,btn("+",()=>{form.hidden=false;text.focus()},"plus"),form,items);
+  cols.set(id,c={box,title,desc,items});
+  return c;
+}
+
+function render(){
+  const all=new Map([...recent,...pins].map(s=>[s.id,s]));
+  const time=d=>d.createdAt?d.createdAt.toMillis():Infinity;
+  const items=[...all.values()].map(s=>({s,d:s.data()}))
+    .sort((a,b)=>!!b.d.pinned-!!a.d.pinned||time(b.d)-time(a.d)).map(({s,d})=>{
+      let v=views.get(s.id);
+      if(!v)views.set(s.id,v=card(s.ref));
+      v.update(d);
+      return {node:v.box,group:groups.some(g=>g.id===d.group)?d.group:""};
+    });
+  const list=[...groups];
+  if(!groups.length||items.some(x=>!x.group))list.unshift({id:"",name:groups.length?"그룹 없음":"게시글"});
+  place($("posts"),list.map(g=>{
+    const c=column(g.id);c.title.textContent=g.name;c.desc.textContent=g.desc||"";c.desc.hidden=!g.desc;
+    place(c.items,items.filter(x=>x.group===g.id).map(x=>x.node));
+    return c.box;
+  }));
+}
+
+function card(ref){
+  const box=el("article","","box"),who=el("small"),tools=el("div","","row tools"),body=el("div","","text body");
+  const bar=el("div","","react"),foot=el("div","","comments"),panel=el("div"),list=el("div"),input=el("input");
+  let data,opened=false,move,pin;
+  input.placeholder="댓글 쓰고 Enter";input.maxLength=300;panel.hidden=true;
+  const comments=collection(ref,"comments");
+  input.onkeydown=e=>{
+    if(e.key!=="Enter"||e.isComposing)return;
+    const text=input.value.trim();if(!text)return;
+    input.value="";
+    run(()=>addDoc(comments,{uid:user.uid,name:store.getItem("who"),text,createdAt:serverTimestamp()}))();
+  };
+  panel.append(list,input);
+  foot.append(btn("💬 댓글",()=>{
+    panel.hidden=!panel.hidden;
+    if(opened)return;opened=true;
+    stop.push(onSnapshot(query(comments,orderBy("createdAt")),snap=>list.replaceChildren(...snap.docs.map(s=>{
+      const d=s.data(),row=el("div");
+      row.append(el("small",d.name+" "+when(d.createdAt)),el("div",d.text,"text"));
+      if(mine(d))row.append(btn("삭제",()=>deleteDoc(s.ref),"link"));
+      return row;
+    }))));
+  },"link"),panel);
+  const reacts=Object.entries(EMOJI).map(([key,icon])=>{
+    const b=btn(icon,()=>updateDoc(ref,{["reactions."+user.uid]:data.reactions?.[user.uid]===key?deleteField():key}),"");
+    bar.append(b);return [key,icon,b];
+  });
+  if(isAdmin){
+    pin=btn("📌",()=>updateDoc(ref,{pinned:!data.pinned}));
+    move=el("select");move.setAttribute("aria-label","그룹 이동");
+    move.onchange=run(()=>updateDoc(ref,{group:move.value}));
+    tools.append(move,pin);
+  }
+  box.append(tools,who,body,bar,foot);
+  return {box,update(d){
+    data=d;who.textContent=(d.pinned?"📌 ":"")+d.name+" "+when(d.createdAt);body.textContent=d.text;
+    box.classList.toggle("pinned",!!d.pinned);
+    const values=Object.values(d.reactions||{});
+    reacts.forEach(([key,icon,b])=>{
+      const n=values.filter(x=>x===key).length;
+      b.textContent=n?icon+n:icon;b.classList.toggle("on",d.reactions?.[user.uid]===key);
+    });
+    if(move){
+      move.replaceChildren(...[["","그룹 없음"],...groups.map(g=>[g.id,g.name])].map(([v,t])=>{const o=el("option",t);o.value=v;return o}));
+      move.value=groups.some(g=>g.id===d.group)?d.group:"";
+      pin.textContent=d.pinned?"고정 해제":"📌 고정";
+    }
+    if(mine(d)&&!tools.querySelector(".del"))tools.append(btn("삭제",()=>deleteDoc(ref),"sub del"));
+  }};
+}
+
+$("in").onclick=run(()=>login(false));
+$("up").onclick=run(()=>login(true));
+$("go").onclick=run(()=>enter($("code2").value.trim()));
+$("make").onclick=run(async()=>{
+  const code=$("newCode").value.trim(),name=$("newName").value.trim();
+  if(code.length<6||code.includes("/")||!name)return say("수업 이름과 6자 이상 코드를 입력해 주세요.");
+  if((await getDoc(doc(db,"classes",code))).exists())return say("이미 쓰는 코드예요.");
+  await setDoc(doc(db,"classes",code),{name});$("newCode").value=$("newName").value="";await home();
+});
+$("more").onclick=()=>{count+=30;posts()};
+$("addGroup").onclick=run(async()=>{
+  const name=ask("그룹 이름");if(!name)return;
+  const desc=ask("그룹 설명 (비워도 돼요)")||"";
+  await addDoc(collection(db,"classes",room,"groups"),{name,desc,order:Date.now()});
+});
+$("change").onclick=run(home);
+document.querySelectorAll(".out").forEach(b=>b.onclick=run(()=>{clear();store.clear();return signOut(auth)}));
+
+onAuthStateChanged(auth,async u=>{
+  user=u;$("pw").value="";
+  if(!u){clear();return show("login")}
+  try{
+    isAdmin=(await getDoc(doc(db,"admins",u.uid))).exists();
+    await enter(store.getItem("code"));
+  }catch(e){console.error(e);show("lobby");say("연결에 문제가 있어요. 다시 시도해 주세요.")}
+});
+</script>
+</body>
+</html>
