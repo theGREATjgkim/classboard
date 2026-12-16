@@ -81,7 +81,6 @@ input,textarea,select{border:2px solid var(--line)}
 .col{background:none;padding:2px 8px 2px 2px}
 .col.drag{opacity:.5}
 .tag{border:2px solid #333a56;border-radius:12px;padding:6px 10px;margin-bottom:10px;background:#d5f1e3}
-.col:nth-child(even) .tag{background:#ffeeb5}
 .tag .desc{margin:0;color:var(--ink);font-size:1rem}
 button.plus{background:#fff;color:#333a56;border:2px dashed #333a56}
 small{font-size:.85rem} .react button,.link{font-size:.95rem}
@@ -106,6 +105,28 @@ button.pill,button.sub.pill{background:var(--deep);border:0;color:#fff}
 #up,#addGroup{background:var(--accent);border:2px solid var(--deep);color:var(--deep)}
 .react button.on{background:var(--accent)}
 .col.over{outline-color:var(--deep)}
+/* 흰색 헤더 */
+header.box{background:#fff}
+/* 그룹 색: 민트 → 노랑 → 핑크 → 연보라 순서로 반복 */
+.col{--tone:#d5f1e3;--soft:#a9dcc4}
+.col[data-c="1"]{--tone:#ffeeb5;--soft:#f5d672}
+.col[data-c="2"]{--tone:#ffdce8;--soft:#f4aec8}
+.col[data-c="3"]{--tone:#e9defc;--soft:#c6b0ee}
+.col[data-c="none"]{--tone:#fff;--soft:#cfd3e0}
+.tag{background:var(--tone)}
+.col button.plus{background:var(--tone)}
+.col .react button.on{background:var(--tone)}
+/* 게시글 글쓴이·작성일시 */
+.who .nm{font-size:.76rem}
+.who .dt{font-size:.66rem;margin-left:5px;opacity:.85}
+/* 수업 들어가기: 등록된 수업 우선 */
+#joined{flex-direction:column;align-items:stretch;gap:10px;margin:10px 0}
+#joined button{font-size:1.15rem;padding:12px}
+#joined:empty{display:none}
+#newClass{border-top:1px dashed var(--soft);padding-top:10px;margin-top:16px;font-size:.85rem;color:var(--sub)}
+#newClass .row{flex-wrap:nowrap;margin-top:4px}
+#newClass input{flex:1;min-width:0;padding:6px 10px}
+#newClass button{white-space:nowrap;padding:6px 10px}
 </style>
 </head>
 <body>
@@ -123,8 +144,10 @@ button.pill,button.sub.pill{background:var(--deep);border:0;color:#fff}
 <section id="lobby" class="box narrow" hidden>
   <h1>수업 들어가기</h1>
   <div id="joined" class="row"></div>
-  <input id="code2" placeholder="새 수업 코드 입력">
-  <button id="go">들어가기</button>
+  <div id="newClass">
+    <label for="code2">새 수업에 들어가기</label>
+    <div class="row"><input id="code2" placeholder="새 수업 코드 입력"><button id="go" class="sub">들어가기</button></div>
+  </div>
   <button class="sub out">로그아웃</button>
 </section>
 <section id="admin" hidden>
@@ -196,6 +219,11 @@ const run=fn=>async()=>{say();try{await fn()}catch(e){console.error(e);say("처�
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
 const btn=(text,fn,cls="sub")=>{const b=el("button",text,cls);b.onclick=run(fn);return b};
 const when=t=>t?t.toDate().toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+// 화면 표시용 이름: 학번은 빼고, "교사 OOO"는 "OOO 선생님"으로 (저장값은 그대로)
+const shown=who=>{
+  const n=String(who||"").replace(/^\d+\s*/,""),t=n.match(/^교사\s*(.+)$/);
+  return t?t[1].replace(/\s*선생님$/,"")+" 선생님":n;
+};
 const mine=d=>d.uid===user.uid||isAdmin;
 const clear=()=>{stop.forEach(f=>f());stop=[];views.clear();cols.clear();groups=[];recent=[];pins=[];$("posts").replaceChildren()};
 const place=(parent,nodes)=>{nodes.forEach((n,i)=>{if(parent.children[i]!==n)parent.insertBefore(n,parent.children[i]||null)});while(parent.children.length>nodes.length)parent.lastChild.remove()};
@@ -304,7 +332,7 @@ async function enter(code){
   catch(e){await home();return say("이 수업에는 들어갈 수 없어요. 선생님께 문의해 주세요.")}
   try{await setDoc(doc(db,"users",user.uid),{joined:arrayUnion(id)},{merge:true})}catch(e){console.error(e)}
   clear();room=id;count=30;store.setItem("code",code);
-  $("title").textContent=c.data().name;$("me").textContent=store.getItem("who");
+  $("title").textContent=c.data().name;const who=store.getItem("who");$("me").textContent=/^(\d+\s*)?교사/.test(who)?shown(who):who;
   $("addGroup").hidden=!isAdmin;$("change").textContent=isAdmin?"수업 목록":"수업 바꾸기";
   show("wall");
   const fail=()=>say("불러오지 못했어요.");
@@ -407,14 +435,14 @@ function render(){
   const list=[...groups];
   if(!groups.length||items.some(x=>!x.group))list.unshift({id:"",name:groups.length?"그룹 없음":"게시글"});
   place($("posts"),list.map(g=>{
-    const c=column(g.id);c.title.textContent=g.name;c.desc.textContent=g.desc||"";c.desc.hidden=!g.desc;
+    const c=column(g.id);c.box.dataset.c=g.id?groups.findIndex(x=>x.id===g.id)%4:groups.length?"none":0;c.title.textContent=g.name;c.desc.textContent=g.desc||"";c.desc.hidden=!g.desc;
     place(c.items,items.filter(x=>x.group===g.id).map(x=>x.node));
     return c.box;
   }));
 }
 
 function card(ref){
-  const box=el("article","","box"),who=el("small"),tools=el("div","","row tools"),body=el("div","","text body");
+  const box=el("article","","box"),who=el("small","","who"),tools=el("div","","row tools"),body=el("div","","text body");
   const bar=el("div","","react"),foot=el("div","","comments"),panel=el("div"),list=el("div"),input=el("input");
   let data,move,pin,total=0;
   input.placeholder="댓글 쓰고 Enter";input.maxLength=300;panel.hidden=true;
@@ -436,7 +464,7 @@ function card(ref){
     total=snap.docs.length;label();
     list.replaceChildren(...snap.docs.map(s=>{
       const d=s.data(),row=el("div","","cm"),meta=el("div","","meta");
-      meta.append(el("span",d.name+" · "+when(d.createdAt)));
+      meta.append(el("span",shown(d.name)+" · "+when(d.createdAt)));
       if(mine(d))meta.append(btn("삭제",()=>deleteDoc(s.ref),"pill"));
       row.append(el("div",d.text,"text"),meta);
       return row;
@@ -458,7 +486,7 @@ function card(ref){
   }
   box.append(tools,who,body,bar,foot);
   return {box,update(d){
-    data=d;who.textContent=(d.pinned?"📌 ":"")+d.name+" "+when(d.createdAt);body.textContent=d.text;
+    data=d;who.replaceChildren(el("span",(d.pinned?"📌 ":"")+shown(d.name),"nm"),el("span",when(d.createdAt),"dt"));body.textContent=d.text;
     box.classList.toggle("pinned",!!d.pinned);
     const values=Object.values(d.reactions||{}).flat();
     reacts.forEach(([key,icon,b])=>{
